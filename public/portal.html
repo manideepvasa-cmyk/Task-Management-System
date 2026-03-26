@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Team Member Portal</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+  <style>
+    body { background-color: #f8f9fa; }
+    .card { border: none; border-radius: 10px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 15px; }
+    .login-container { max-width: 400px; margin: 50px auto; }
+    .task-card { transition: transform 0.2s; }
+    .task-card:hover { transform: translateY(-2px); }
+    .status-badge { font-size: 0.8em; }
+    .comment { background-color: #e9ecef; padding: 10px; border-radius: 5px; margin-bottom: 10px; }
+    .comment small { color: #6c757d; }
+    @media (max-width: 768px) {
+      .container { padding: 10px; }
+      .card-body { padding: 15px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container-fluid p-3">
+    <!-- Login Section -->
+    <div id="loginSection" class="login-container">
+      <div class="card">
+        <div class="card-body text-center">
+          <h2 class="card-title mb-4"><i class="fas fa-user-circle"></i> Team Member Portal</h2>
+          <div class="mb-3">
+            <label for="teamSelect" class="form-label">Select Your Name</label>
+            <select class="form-select" id="teamSelect">
+              <option value="">Choose your name...</option>
+            </select>
+          </div>
+          <button class="btn btn-primary w-100" id="loginBtn" disabled>
+            <i class="fas fa-sign-in-alt"></i> Login
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Dashboard Section -->
+    <div id="dashboardSection" style="display: none;">
+      <div class="d-flex justify-content-between align-items-center mb-4">
+        <h1><i class="fas fa-tasks"></i> My Tasks</h1>
+        <button class="btn btn-outline-secondary" id="logoutBtn">
+          <i class="fas fa-sign-out-alt"></i> Logout
+        </button>
+      </div>
+
+      <div class="row mb-4">
+        <div class="col-md-3 col-6 mb-3">
+          <div class="card text-center">
+            <div class="card-body">
+              <h5 class="card-title text-primary"><i class="fas fa-list"></i> Total</h5>
+              <h2 id="totalTasks">0</h2>
+            </div>
+          </div>
+        </div>
+        <div class="col-md-3 col-6 mb-3">
+          <div class="card text-center">
+            <div class="card-body">
+              <h5 class="card-title text-warning"><i class="fas fa-clock"></i> Pending</h5>
+              <h2 id="pendingTasks">0</h2>
+            </div>
+          </div>
+        </div>
+        <div class="col-md-3 col-6 mb-3">
+          <div class="card text-center">
+            <div class="card-body">
+              <h5 class="card-title text-info"><i class="fas fa-spinner"></i> In Progress</h5>
+              <h2 id="inProgressTasks">0</h2>
+            </div>
+          </div>
+        </div>
+        <div class="col-md-3 col-6 mb-3">
+          <div class="card text-center">
+            <div class="card-body">
+              <h5 class="card-title text-success"><i class="fas fa-check"></i> Done</h5>
+              <h2 id="doneTasks">0</h2>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="tasksContainer">
+        <!-- Tasks will be loaded here -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Comment Modal -->
+  <div class="modal fade" id="commentModal" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title">Add Comment</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" id="commentTaskId">
+          <div class="mb-3">
+            <label for="commentText" class="form-label">Comment</label>
+            <textarea class="form-control" id="commentText" rows="3" placeholder="Enter your comment..."></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="button" class="btn btn-primary" id="saveCommentBtn">Add Comment</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    let currentUser = null;
+    let tasks = [];
+    let team = [];
+
+    // Load data on page load
+    document.addEventListener('DOMContentLoaded', function() {
+      loadTeam();
+      checkLoginStatus();
+    });
+
+    // Load team
+    async function loadTeam() {
+      try {
+        const response = await fetch('/api/team');
+        team = await response.json();
+        populateTeamSelect();
+      } catch (error) {
+        console.error('Error loading team:', error);
+      }
+    }
+
+    // Populate team select
+    function populateTeamSelect() {
+      const select = document.getElementById('teamSelect');
+      select.innerHTML = '<option value="">Choose your name...</option>';
+      team.forEach(member => {
+        select.innerHTML += `<option value="${member.name}">${member.name}</option>`;
+      });
+      select.addEventListener('change', function() {
+        document.getElementById('loginBtn').disabled = !this.value;
+      });
+    }
+
+    // Check login status
+    function checkLoginStatus() {
+      const loggedInUser = localStorage.getItem('loggedInUser');
+      if (loggedInUser) {
+        currentUser = loggedInUser;
+        showDashboard();
+      }
+    }
+
+    // Login
+    document.getElementById('loginBtn').addEventListener('click', function() {
+      const selectedUser = document.getElementById('teamSelect').value;
+      if (selectedUser) {
+        currentUser = selectedUser;
+        localStorage.setItem('loggedInUser', currentUser);
+        showDashboard();
+      }
+    });
+
+    // Logout
+    document.getElementById('logoutBtn').addEventListener('click', function() {
+      currentUser = null;
+      localStorage.removeItem('loggedInUser');
+      showLogin();
+    });
+
+    // Show login
+    function showLogin() {
+      document.getElementById('loginSection').style.display = 'block';
+      document.getElementById('dashboardSection').style.display = 'none';
+    }
+
+    // Show dashboard
+    function showDashboard() {
+      document.getElementById('loginSection').style.display = 'none';
+      document.getElementById('dashboardSection').style.display = 'block';
+      loadMyTasks();
+    }
+
+    // Load my tasks
+    async function loadMyTasks() {
+      try {
+        const response = await fetch('/api/tasks');
+        const allTasks = await response.json();
+        tasks = allTasks.filter(task => task.assignedTo === currentUser);
+        displayTasks();
+        updateStats();
+      } catch (error) {
+        console.error('Error loading tasks:', error);
+      }
+    }
+
+    // Display tasks
+    function displayTasks() {
+      const container = document.getElementById('tasksContainer');
+      container.innerHTML = '';
+
+      if (tasks.length === 0) {
+        container.innerHTML = '<div class="alert alert-info">No tasks assigned to you yet.</div>';
+        return;
+      }
+
+      tasks.forEach(task => {
+        const taskCard = `
+          <div class="card task-card">
+            <div class="card-body">
+              <div class="d-flex justify-content-between align-items-start mb-2">
+                <h5 class="card-title">${task.title}</h5>
+                <span class="badge bg-${getStatusColor(task.status)} status-badge">${task.status}</span>
+              </div>
+              <p class="card-text text-muted">${task.description || 'No description'}</p>
+              <div class="row mb-3">
+                <div class="col-sm-6">
+                  <small class="text-muted">
+                    <i class="fas fa-calendar"></i> Due: ${task.dueDate ? new Date(task.dueDate).toLocaleDateString() : 'N/A'}
+                  </small>
+                </div>
+                <div class="col-sm-6">
+                  <small class="text-muted">
+                    <i class="fas fa-clock"></i> Hours: ${task.billableHours || 0}
+                  </small>
+                </div>
+              </div>
+              <div class="mb-3">
+                <label class="form-label">Update Status</label>
+                <select class="form-select form-select-sm" onchange="updateTaskStatus('${task._id}', this.value)">
+                  <option value="pending" ${task.status === 'pending' ? 'selected' : ''}>Pending</option>
+                  <option value="in-progress" ${task.status === 'in-progress' ? 'selected' : ''}>In Progress</option>
+                  <option value="done" ${task.status === 'done' ? 'selected' : ''}>Done</option>
+                </select>
+              </div>
+              <div class="d-flex gap-2">
+                <button class="btn btn-outline-primary btn-sm" onclick="openCommentModal('${task._id}')">
+                  <i class="fas fa-comment"></i> Add Comment
+                </button>
+              </div>
+              <div class="mt-3" id="comments-${task._id}">
+                ${renderComments(task.comments)}
+              </div>
+            </div>
+          </div>
+        `;
+        container.innerHTML += taskCard;
+      });
+    }
+
+    // Render comments
+    function renderComments(comments) {
+      if (!comments || comments.length === 0) return '';
+      return comments.map(comment => `
+        <div class="comment">
+          <p class="mb-1">${comment.text}</p>
+          <small>${new Date(comment.date).toLocaleString()}</small>
+        </div>
+      `).join('');
+    }
+
+    // Update stats
+    function updateStats() {
+      document.getElementById('totalTasks').textContent = tasks.length;
+      document.getElementById('pendingTasks').textContent = tasks.filter(t => t.status === 'pending').length;
+      document.getElementById('inProgressTasks').textContent = tasks.filter(t => t.status === 'in-progress').length;
+      document.getElementById('doneTasks').textContent = tasks.filter(t => t.status === 'done').length;
+    }
+
+    // Update task status
+    async function updateTaskStatus(taskId, newStatus) {
+      try {
+        const task = tasks.find(t => t._id === taskId);
+        if (task) {
+          task.status = newStatus;
+          const response = await fetch(`/api/tasks/${taskId}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(task)
+          });
+          if (response.ok) {
+            loadMyTasks(); // Refresh to show updated status
+          }
+        }
+      } catch (error) {
+        console.error('Error updating task status:', error);
+      }
+    }
+
+    // Open comment modal
+    function openCommentModal(taskId) {
+      document.getElementById('commentTaskId').value = taskId;
+      document.getElementById('commentText').value = '';
+      new bootstrap.Modal(document.getElementById('commentModal')).show();
+    }
+
+    // Save comment
+    document.getElementById('saveCommentBtn').addEventListener('click', async function() {
+      const taskId = document.getElementById('commentTaskId').value;
+      const commentText = document.getElementById('commentText').value.trim();
+      if (commentText) {
+        try {
+          const task = tasks.find(t => t._id === taskId);
+          if (task) {
+            task.comments = task.comments || [];
+            task.comments.push({ text: commentText, date: new Date() });
+            const response = await fetch(`/api/tasks/${taskId}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(task)
+            });
+            if (response.ok) {
+              loadMyTasks(); // Refresh to show new comment
+              bootstrap.Modal.getInstance(document.getElementById('commentModal')).hide();
+            }
+          }
+        } catch (error) {
+          console.error('Error adding comment:', error);
+        }
+      }
+    });
+
+    // Get status color
+    function getStatusColor(status) {
+      switch (status) {
+        case 'pending': return 'secondary';
+        case 'in-progress': return 'primary';
+        case 'done': return 'success';
+        default: return 'secondary';
+      }
+    }
+  </script>
+</body>
+</html>
